@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>石橋研 OB・OG会 幹事支援アプリ（サーバー版）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>石橋研 OB・OG会<br>幹事支援アプリ</h1>
+  <p class="sub">幹事年の人が迷わず動けて、永久幹事の負担を減らすためのプロトタイプ</p>
+  <p id="authBar" class="authbar">未ログイン</p>
+</header>
+
+<nav class="tabs" aria-label="メニュー">
+  <button data-tab="home" class="active">ホーム</button>
+  <button data-tab="tasks">タスク</button>
+  <button data-tab="rsvp">出欠</button>
+  <button data-tab="notes">引き継ぎノート</button>
+  <button data-tab="auth">ログイン／登録</button>
+</nav>
+
+<main>
+  <!-- ホーム / 幹事年判定 -->
+  <section id="home" class="panel active">
+    <h2>今年の幹事はどの卒業年？</h2>
+    <label>開催年
+      <input type="number" id="eventYear" value="2027" min="2000" max="2100">
+    </label>
+    <div class="result" id="kanjiResult" aria-live="polite"></div>
+    <div class="result mygroup" id="myGroupBanner" aria-live="polite"></div>
+
+    <details>
+      <summary>判定の基準を変える</summary>
+      <p class="hint">「基準年に、余りいくつのグループが担当だったか」を合わせると、以降の年が自動でずれます。初期値は案の通り <strong>2027年 = 余り0</strong> です。</p>
+      <label>基準年 <input type="number" id="anchorYear" value="2027"></label>
+      <label>基準年の担当グループ（余り）
+        <select id="anchorRemainder">
+          <option value="0" selected>0</option><option value="1">1</option>
+          <option value="2">2</option><option value="3">3</option><option value="4">4</option>
+        </select>
+      </label>
+    </details>
+
+    <h3>今後5年の輪番</h3>
+    <table id="rotationTable"><thead><tr><th>開催年</th><th>担当グループ</th><th>該当する卒業年の例</th></tr></thead><tbody></tbody></table>
+
+    <h3>次のイベント</h3>
+    <ul class="events">
+      <li><strong>OB会</strong>：9月中旬</li>
+      <li><strong>懇親会</strong>：12月中旬〜下旬（19:00〜21:00）</li>
+    </ul>
+    <p class="hint">タスクの進み具合： <span id="homeProgress">-</span></p>
+  </section>
+
+  <!-- タスク -->
+  <section id="tasks" class="panel">
+    <h2>年間タスク</h2>
+    <div class="progress"><div id="taskProgressBar"></div></div>
+    <p class="hint" id="taskProgressText"></p>
+    <div id="taskList"></div>
+    <h3>タスクを追加</h3>
+    <form id="taskForm">
+      <label>イベント
+        <select name="event"><option>懇親会</option><option>OB会</option></select>
+      </label>
+      <label>内容 <input name="title" required placeholder="例：ロハスカフェの予約"></label>
+      <label>期限 <input name="due" type="date" required></label>
+      <label>担当 <input name="assignee" placeholder="例：幹事年／永久幹事"></label>
+      <button type="submit">追加する</button>
+    </form>
+  </section>
+
+  <!-- 出欠 -->
+  <section id="rsvp" class="panel">
+    <h2>参加確認（出欠）</h2>
+    <p class="hint">ログイン不要の回答フォームのイメージです。ここでは入力するとそのまま集計されます。</p>
+    <form id="rsvpForm">
+      <label>名前 <input name="name" required placeholder="例：山田 太郎"></label>
+      <label>卒業年 <input name="gradYear" type="number" required placeholder="例：2020"></label>
+      <label>人数（本人含む） <input name="count" type="number" value="1" min="1" max="10"></label>
+      <label>OB会（9月）
+        <select name="ob"><option>参加</option><option>不参加</option><option>未定</option></select>
+      </label>
+      <label>懇親会（12月）
+        <select name="party"><option>参加</option><option>不参加</option><option>未定</option></select>
+      </label>
+      <button type="submit">回答する</button>
+    </form>
+    <h3>集計</h3>
+    <div id="rsvpSummary" class="result"></div>
+    <div id="rsvpList"></div>
+    <h3>未回答者（サンプル名簿）</h3>
+    <p class="hint">実在の個人情報ではなく、動作確認用のダミーです。</p>
+    <ul id="unansweredList"></ul>
+    <button id="remindBtn" type="button">未回答者に再通知文をコピー</button>
+    <p class="hint" id="remindMsg" aria-live="polite"></p>
+  </section>
+
+  <!-- 引き継ぎノート -->
+  <section id="notes" class="panel">
+    <h2>引き継ぎノート</h2>
+    <div id="noteList"></div>
+    <h3>ノートを追加（反省点など）</h3>
+    <form id="noteForm">
+      <label>カテゴリ
+        <select name="category"><option>反省点</option><option>会場情報</option><option>案内文テンプレート</option><option>その他</option></select>
+      </label>
+      <label>タイトル <input name="title" required></label>
+      <label>内容 <textarea name="body" rows="4" required></textarea></label>
+      <button type="submit">保存する</button>
+    </form>
+  </section>
+
+  <!-- ログイン／新規登録 -->
+  <section id="auth" class="panel">
+    <h2>ログイン／新規登録</h2>
+    <p class="hint">サーバー版です。アカウントはサーバー上のSQLiteに保存され、パスワードはソルト付きハッシュで保存されます。アクセスした全員が同じデータを見られます。</p>
+
+    <div id="authForms">
+      <h3>新規登録</h3>
+      <form id="registerForm">
+        <label>名前 <input name="name" required placeholder="例：山田 太郎" autocomplete="name"></label>
+        <label>メールアドレス（ログインID） <input name="email" type="email" required placeholder="例：taro@example.com" autocomplete="email"></label>
+        <label>パスワード <input name="password" type="password" required minlength="6" autocomplete="new-password"></label>
+        <label>入学年 <input name="enrollYear" type="number" required min="1950" max="2100" placeholder="例：2021"></label>
+        <label>修業年数
+          <select name="duration">
+            <option value="4" selected>4年（学部）</option>
+            <option value="2">2年（修士）</option>
+            <option value="3">3年（博士）</option>
+            <option value="6">6年</option>
+          </select>
+        </label>
+        <p class="hint" id="registerPreview" aria-live="polite"></p>
+        <button type="submit">登録してグループに配属される</button>
+      </form>
+
+      <h3>ログイン</h3>
+      <form id="loginForm">
+        <label>メールアドレス <input name="email" type="email" required autocomplete="email"></label>
+        <label>パスワード <input name="password" type="password" required autocomplete="current-password"></label>
+        <button type="submit">ログイン</button>
+      </form>
+      <p class="hint" id="authMsg" aria-live="polite"></p>
+    </div>
+
+    <div id="myPage" hidden>
+      <h3>マイページ</h3>
+      <div class="result" id="myInfo"></div>
+      <button id="logoutBtn" type="button">ログアウト</button>
+      <h3>グループ別メンバー（登録した人）</h3>
+      <div id="groupMembers"></div>
+    </div>
+  </section>
+</main>
+
+<footer><p>サーバー版：データはサーバー上のSQLite（data.db）に保存されます。課金は一切ありません。</p></footer>
+<script src="app.js"></script>
+</body>
+</html>
