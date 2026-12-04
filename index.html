@@ -10,6 +10,7 @@
 <header>
   <h1>石橋研 OB・OG会<br>幹事支援アプリ</h1>
   <p class="sub">幹事年の人が迷わず動けて、永久幹事の負担を減らすためのプロトタイプ</p>
+  <p id="authBar" class="authbar">未ログイン</p>
 </header>
 
 <nav class="tabs" aria-label="メニュー">
@@ -17,6 +18,7 @@
   <button data-tab="tasks">タスク</button>
   <button data-tab="rsvp">出欠</button>
   <button data-tab="notes">引き継ぎノート</button>
+  <button data-tab="auth">ログイン／登録</button>
 </nav>
 
 <main>
@@ -27,6 +29,7 @@
       <input type="number" id="eventYear" value="2027" min="2000" max="2100">
     </label>
     <div class="result" id="kanjiResult" aria-live="polite"></div>
+    <div class="result mygroup" id="myGroupBanner" aria-live="polite"></div>
 
     <details>
       <summary>判定の基準を変える</summary>
@@ -108,6 +111,48 @@
       <label>内容 <textarea name="body" rows="4" required></textarea></label>
       <button type="submit">保存する</button>
     </form>
+  </section>
+
+  <!-- ログイン／新規登録 -->
+  <section id="auth" class="panel">
+    <h2>ログイン／新規登録</h2>
+    <p class="hint">プロトタイプ版のため、アカウントはこのブラウザ内（localStorage）にだけ保存されます。パスワードはハッシュ化して保存しますが、本番運用ではサーバー側の認証（無料枠のある認証サービスなど）への置き換えが必要です。実在のパスワードの使い回しはしないでください。</p>
+
+    <div id="authForms">
+      <h3>新規登録</h3>
+      <form id="registerForm">
+        <label>名前 <input name="name" required placeholder="例：山田 太郎" autocomplete="name"></label>
+        <label>メールアドレス（ログインID） <input name="email" type="email" required placeholder="例：taro@example.com" autocomplete="email"></label>
+        <label>パスワード <input name="password" type="password" required minlength="6" autocomplete="new-password"></label>
+        <label>入学年 <input name="enrollYear" type="number" required min="1950" max="2100" placeholder="例：2021"></label>
+        <label>修業年数
+          <select name="duration">
+            <option value="4" selected>4年（学部）</option>
+            <option value="2">2年（修士）</option>
+            <option value="3">3年（博士）</option>
+            <option value="6">6年</option>
+          </select>
+        </label>
+        <p class="hint" id="registerPreview" aria-live="polite"></p>
+        <button type="submit">登録してグループに配属される</button>
+      </form>
+
+      <h3>ログイン</h3>
+      <form id="loginForm">
+        <label>メールアドレス <input name="email" type="email" required autocomplete="email"></label>
+        <label>パスワード <input name="password" type="password" required autocomplete="current-password"></label>
+        <button type="submit">ログイン</button>
+      </form>
+      <p class="hint" id="authMsg" aria-live="polite"></p>
+    </div>
+
+    <div id="myPage" hidden>
+      <h3>マイページ</h3>
+      <div class="result" id="myInfo"></div>
+      <button id="logoutBtn" type="button">ログアウト</button>
+      <h3>グループ別メンバー（このブラウザで登録した人）</h3>
+      <div id="groupMembers"></div>
+    </div>
   </section>
 </main>
 

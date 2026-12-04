@@ -26,3 +26,7 @@ th, td { border-bottom: 1px solid #e2e8e2; padding: 7px; text-align: left; }
 .note h4 { margin: 0 0 4px; }
 .badge { display: inline-block; font-size: .75rem; background: #eef4ee; border-radius: 999px; padding: 2px 8px; margin-bottom: 6px; }
 footer { text-align: center; color: #7a8a7a; font-size: .82rem; padding: 16px; }
+.authbar { display: inline-block; margin: 10px 0 0; font-size: .88rem; background: #fff; border: 1px solid #dde3dd; border-radius: 999px; padding: 4px 12px; color: #386641; }
+.mygroup { border: 1px solid #38664133; }
+#logoutBtn { background: #fff; border: 1px solid #b9c6b9; border-radius: 8px; padding: 9px 16px; cursor: pointer; }
+.group-badge { display: inline-block; background: #386641; color: #fff; border-radius: 999px; padding: 3px 12px; font-weight: 700; }

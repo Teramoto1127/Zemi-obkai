@@ -1,5 +1,6 @@
 // 石橋研 OB・OG会 幹事支援アプリ - プロトタイプ
 // データは localStorage にのみ保存（外部送信なし）
+// 認証もプロトタイプ版：アカウントはこのブラウザ内にのみ保存されます
 const KEY = "ishibashi-kanji-app-v1";
 
 const defaultState = {
@@ -27,12 +28,39 @@ invitees: [
 { name: "サンプル 花", gradYear: 2020},
 { name: "サンプル 健", gradYear: 2025},
 ],
+users: [], // 登録ユーザー（このブラウザ内のみ）
+sessionEmail: null, // ログイン中ユーザーのメール
+anchor: { year: 2027, remainder: 0}, // 幹事判定の基準：2027年 = 余り0
 };
 
 let state;
-try { state = JSON.parse(localStorage.getItem(KEY)) || structuredClone(defaultState);}
-catch { state = structuredClone(defaultState);}
+try {
+state = JSON.parse(localStorage.getItem(KEY)) || structuredClone(defaultState);
+// 旧バージョンの保存データに新しい項目を補う
+for (const k of Object.keys(defaultState)) if (!(k in state)) state[k] = structuredClone(defaultState[k]);
+} catch { state = structuredClone(defaultState);}
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+
+// ---- 共通の計算 ----
+// 卒業年 = 入学年 + 修業年数（学部4年なら、2021年入学 -> 2025年卒業）
+function gradYearOf(enrollYear, duration) { return Number(enrollYear) + Number(duration);}
+// グループ = 卒業年を5で割った余り
+function groupOf(gradYear) { return ((Number(gradYear) % 5) + 5) % 5;}
+// 開催年の担当グループ（基準年からの輪番）
+function kanjiRemainder(year, anchorYear, anchorRemainder) {
+return (((year - anchorYear + anchorRemainder) % 5) + 5) % 5;
+}
+// 自分のグループが次に幹事になる年（fromYear以降）
+function nextKanjiYear(myGroup, fromYear) {
+for (let y = fromYear; y < fromYear + 5; y++)
+if (kanjiRemainder(y, state.anchor.year, state.anchor.remainder) === myGroup) return y;
+return null;
+}
+async function sha256(text) {
+const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+const currentUser = () => state.users.find(u => u.email === state.sessionEmail) || null;
 
 // ---- タブ ----
 document.querySelectorAll(".tabs button").forEach(btn => {
@@ -43,10 +71,6 @@ document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.
 });
 
 // ---- 幹事年判定 ----
-// 担当グループの余り = (開催年 - 基準年 + 基準年の余り) を 5 で割った余り（負数対応）
-function kanjiRemainder(year, anchorYear, anchorRemainder) {
-return (((year - anchorYear + anchorRemainder) % 5) + 5) % 5;
-}
 function exampleYears(remainder) {
 const years = [];
 for (let y = 2000; y <= 2030 && years.length < 4; y++) if (y % 5 === remainder) years.push(y);
@@ -57,6 +81,7 @@ const year = Number(document.getElementById("eventYear").value);
 const aYear = Number(document.getElementById("anchorYear").value);
 const aRem = Number(document.getElementById("anchorRemainder").value);
 if (!year) return;
+state.anchor = { year: aYear, remainder: aRem}; save();
 const r = kanjiRemainder(year, aYear, aRem);
 document.getElementById("kanjiResult").innerHTML =
 `<strong>${year}年の幹事は、卒業年を5で割った余りが ${r} のグループです。</strong><br>該当例：${exampleYears(r)}`;
@@ -66,9 +91,92 @@ for (let y = year; y < year + 5; y++) {
 const rr = kanjiRemainder(y, aYear, aRem);
 tbody.insertAdjacentHTML("beforeend", `<tr><td>${y}年</td><td>余り ${rr}</td><td>${exampleYears(rr)}</td></tr>`);
 }
+renderMyBanner(year);
+}
+function renderMyBanner(eventYear) {
+const banner = document.getElementById("myGroupBanner");
+const me = currentUser();
+if (!me) { banner.innerHTML = "ログインすると、あなたのグループと幹事年がここに表示されます。「ログイン／登録」タブからどうぞ。"; return;}
+const year = eventYear || Number(document.getElementById("eventYear").value) || new Date().getFullYear();
+const isMine = kanjiRemainder(year, state.anchor.year, state.anchor.remainder) === me.group;
+const next = nextKanjiYear(me.group, new Date().getFullYear());
+banner.innerHTML = `あなたは <span class="group-badge">余り ${me.group} グループ</span>（${me.gradYear}年卒）です。<br>` +
+(isMine? `<strong>${year}年はあなたのグループが幹事年です。</strong>`: `${year}年の幹事は別のグループです。あなたのグループの直近の幹事年は <strong>${next}年</strong> です。`);
 }
 ["eventYear", "anchorYear", "anchorRemainder"].forEach(id =>
 document.getElementById(id).addEventListener("input", renderKanji));
+
+// ---- 認証（新規登録・ログイン） ----
+function renderAuth() {
+const me = currentUser();
+document.getElementById("authBar").textContent = me
+? `ログイン中：${me.name}（${me.gradYear}年卒／余り${me.group}グループ）`: "未ログイン";
+document.getElementById("authForms").hidden =!!me;
+document.getElementById("myPage").hidden =!me;
+if (me) {
+const next = nextKanjiYear(me.group, new Date().getFullYear());
+document.getElementById("myInfo").innerHTML =
+`<strong></strong> さん<br>入学年：${me.enrollYear}年／修業年数：${me.duration}年<br>卒業年：${me.gradYear}年 → <span class="group-badge">余り ${me.group} グループ</span> に配属<br>直近の幹事年：<strong>${next}年</strong>`;
+document.querySelector("#myInfo strong").textContent = me.name;
+const wrap = document.getElementById("groupMembers");
+wrap.innerHTML = "";
+for (let g = 0; g < 5; g++) {
+const members = state.users.filter(u => u.group === g);
+const d = document.createElement("div"); d.className = "note";
+d.innerHTML = `<span class="badge">余り ${g} グループ</span><p></p>`;
+d.querySelector("p").textContent = members.length
+? members.map(u => `${u.name}（${u.gradYear}年卒）`).join("、"): "まだいません";
+wrap.appendChild(d);
+}
+// 出欠フォームに自分の情報を自動入力
+const f = document.getElementById("rsvpForm");
+f.querySelector('[name="name"]').value = me.name;
+f.querySelector('[name="gradYear"]').value = me.gradYear;
+}
+renderMyBanner();
+}
+function authMsg(text) { document.getElementById("authMsg").textContent = text;}
+
+// 登録フォームの配属プレビュー（入学年を入れた瞬間に表示）
+const regForm = document.getElementById("registerForm");
+function updateRegisterPreview() {
+const y = Number(regForm.enrollYear.value), d = Number(regForm.duration.value);
+document.getElementById("registerPreview").textContent = (y && d)
+? `→ 卒業年は ${gradYearOf(y, d)} 年、余り ${groupOf(gradYearOf(y, d))} グループに配属されます`: "";
+}
+["enrollYear", "duration"].forEach(n => regForm[n].addEventListener("input", updateRegisterPreview));
+
+regForm.addEventListener("submit", async e => {
+e.preventDefault();
+const f = new FormData(e.target);
+const email = String(f.get("email")).trim().toLowerCase();
+if (state.users.some(u => u.email === email)) { authMsg("そのメールアドレスは登録済みです。ログインしてください。"); return;}
+const enrollYear = Number(f.get("enrollYear")), duration = Number(f.get("duration"));
+const gradYear = gradYearOf(enrollYear, duration);
+state.users.push({
+name: String(f.get("name")).trim(), email,
+passHash: await sha256(String(f.get("password"))),
+enrollYear, duration, gradYear, group: groupOf(gradYear),
+createdAt: new Date().toISOString(),
+});
+state.sessionEmail = email; save(); e.target.reset(); updateRegisterPreview();
+renderAuth(); renderRsvp();
+alert(`登録しました。${gradYear}年卒、余り${groupOf(gradYear)}グループに配属されました。`);
+});
+document.getElementById("loginForm").addEventListener("submit", async e => {
+e.preventDefault();
+const f = new FormData(e.target);
+const email = String(f.get("email")).trim().toLowerCase();
+const user = state.users.find(u => u.email === email);
+if (!user || user.passHash!== await sha256(String(f.get("password")))) {
+authMsg("メールアドレスかパスワードが違います。"); return;
+}
+state.sessionEmail = email; save(); e.target.reset(); authMsg("");
+renderAuth(); renderRsvp();
+});
+document.getElementById("logoutBtn").addEventListener("click", () => {
+state.sessionEmail = null; save(); renderAuth();
+});
 
 // ---- タスク ----
 function renderTasks() {
@@ -114,8 +222,10 @@ const list = document.getElementById("rsvpList");
 list.innerHTML = state.responses.map(r =>
 `<div class="note"><span class="badge">${r.gradYear}年卒</span><h4></h4><p>人数 ${r.count}／OB会：${r.ob}／懇親会：${r.party}</p></div>`).join("");
 list.querySelectorAll("h4").forEach((h, i) => h.textContent = state.responses[i].name);
+// 未回答 = 名簿（ダミー＋登録ユーザー）のうち回答していない人
+const roster = [...state.invitees,...state.users.map(u => ({ name: u.name, gradYear: u.gradYear}))];
 const answered = new Set(state.responses.map(r => r.name));
-const unanswered = state.invitees.filter(p =>!answered.has(p.name));
+const unanswered = roster.filter(p =>!answered.has(p.name));
 document.getElementById("unansweredList").innerHTML =
 unanswered.map(p => `<li>${p.name}（${p.gradYear}年卒）</li>`).join("") || "<li>全員回答済みです</li>";
 return unanswered;
@@ -124,7 +234,7 @@ document.getElementById("rsvpForm").addEventListener("submit", e => {
 e.preventDefault();
 const f = new FormData(e.target);
 state.responses.push({ name: f.get("name"), gradYear: f.get("gradYear"), count: f.get("count"), ob: f.get("ob"), party: f.get("party")});
-save(); e.target.reset(); e.target.count.value = 1; renderRsvp();
+save(); e.target.reset(); e.target.count.value = 1; renderAuth(); renderRsvp();
 });
 document.getElementById("remindBtn").addEventListener("click", async () => {
 const unanswered = renderRsvp();
@@ -153,4 +263,7 @@ state.notes.push({ category: f.get("category"), title: f.get("title"), body: f.g
 save(); e.target.reset(); renderNotes();
 });
 
-renderKanji(); renderTasks(); renderRsvp(); renderNotes();
+// 初期表示：基準設定を保存値に合わせる
+document.getElementById("anchorYear").value = state.anchor.year;
+document.getElementById("anchorRemainder").value = state.anchor.remainder;
+renderKanji(); renderTasks(); renderRsvp(); renderNotes(); renderAuth();
