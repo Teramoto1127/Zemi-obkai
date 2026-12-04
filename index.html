@@ -124,15 +124,7 @@
         <label>名前 <input name="name" required placeholder="例：山田 太郎" autocomplete="name"></label>
         <label>メールアドレス（ログインID） <input name="email" type="email" required placeholder="例：taro@example.com" autocomplete="email"></label>
         <label>パスワード <input name="password" type="password" required minlength="6" autocomplete="new-password"></label>
-        <label>入学年 <input name="enrollYear" type="number" required min="1950" max="2100" placeholder="例：2021"></label>
-        <label>修業年数
-          <select name="duration">
-            <option value="4" selected>4年（学部）</option>
-            <option value="2">2年（修士）</option>
-            <option value="3">3年（博士）</option>
-            <option value="6">6年</option>
-          </select>
-        </label>
+        <label>卒業年 <input name="gradYear" type="number" required min="1950" max="2100" placeholder="例：2025"></label>
         <p class="hint" id="registerPreview" aria-live="polite"></p>
         <button type="submit">登録してグループに配属される</button>
       </form>

@@ -42,8 +42,6 @@ for (const k of Object.keys(defaultState)) if (!(k in state)) state[k] = structu
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 
 // ---- 共通の計算 ----
-// 卒業年 = 入学年 + 修業年数（学部4年なら、2021年入学 -> 2025年卒業）
-function gradYearOf(enrollYear, duration) { return Number(enrollYear) + Number(duration);}
 // グループ = 卒業年を5で割った余り
 function groupOf(gradYear) { return ((Number(gradYear) % 5) + 5) % 5;}
 // 開催年の担当グループ（基準年からの輪番）
@@ -116,7 +114,7 @@ document.getElementById("myPage").hidden =!me;
 if (me) {
 const next = nextKanjiYear(me.group, new Date().getFullYear());
 document.getElementById("myInfo").innerHTML =
-`<strong></strong> さん<br>入学年：${me.enrollYear}年／修業年数：${me.duration}年<br>卒業年：${me.gradYear}年 → <span class="group-badge">余り ${me.group} グループ</span> に配属<br>直近の幹事年：<strong>${next}年</strong>`;
+`<strong></strong> さん<br>卒業年：${me.gradYear}年 → <span class="group-badge">余り ${me.group} グループ</span> に配属<br>直近の幹事年：<strong>${next}年</strong>`;
 document.querySelector("#myInfo strong").textContent = me.name;
 const wrap = document.getElementById("groupMembers");
 wrap.innerHTML = "";
@@ -137,26 +135,25 @@ renderMyBanner();
 }
 function authMsg(text) { document.getElementById("authMsg").textContent = text;}
 
-// 登録フォームの配属プレビュー（入学年を入れた瞬間に表示）
+// 登録フォームの配属プレビュー（卒業年を入れた瞬間に表示）
 const regForm = document.getElementById("registerForm");
 function updateRegisterPreview() {
-const y = Number(regForm.enrollYear.value), d = Number(regForm.duration.value);
-document.getElementById("registerPreview").textContent = (y && d)
-? `→ 卒業年は ${gradYearOf(y, d)} 年、余り ${groupOf(gradYearOf(y, d))} グループに配属されます`: "";
+const y = Number(regForm.gradYear.value);
+document.getElementById("registerPreview").textContent = y
+? `→ ${y}年卒、余り ${groupOf(y)} グループに配属されます` : "";
 }
-["enrollYear", "duration"].forEach(n => regForm[n].addEventListener("input", updateRegisterPreview));
+regForm.gradYear.addEventListener("input", updateRegisterPreview);
 
 regForm.addEventListener("submit", async e => {
 e.preventDefault();
 const f = new FormData(e.target);
 const email = String(f.get("email")).trim().toLowerCase();
 if (state.users.some(u => u.email === email)) { authMsg("そのメールアドレスは登録済みです。ログインしてください。"); return;}
-const enrollYear = Number(f.get("enrollYear")), duration = Number(f.get("duration"));
-const gradYear = gradYearOf(enrollYear, duration);
+const gradYear = Number(f.get("gradYear"));
 state.users.push({
 name: String(f.get("name")).trim(), email,
 passHash: await sha256(String(f.get("password"))),
-enrollYear, duration, gradYear, group: groupOf(gradYear),
+gradYear, group: groupOf(gradYear),
 createdAt: new Date().toISOString(),
 });
 state.sessionEmail = email; save(); e.target.reset(); updateRegisterPreview();

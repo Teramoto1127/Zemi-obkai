@@ -31,8 +31,6 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   pass_hash TEXT NOT NULL,
   salt TEXT NOT NULL,
-  enroll_year INTEGER NOT NULL,
-  duration INTEGER NOT NULL,
   grad_year INTEGER NOT NULL,
   group_no INTEGER NOT NULL,
   role TEXT NOT NULL DEFAULT 'member',
@@ -111,6 +109,19 @@ def db():
 def init_db():
     with db() as c:
         c.executescript(SCHEMA)
+        # 旧形式（入学年＋修業年数で登録）からの移行：卒業年とグループはそのまま引き継ぐ
+        cols = [r["name"] for r in c.execute("PRAGMA table_info(users)")]
+        if "enroll_year" in cols:
+            c.execute("PRAGMA foreign_keys=OFF")
+            c.execute("CREATE TABLE users_new (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,"
+                      " email TEXT NOT NULL UNIQUE, pass_hash TEXT NOT NULL, salt TEXT NOT NULL,"
+                      " grad_year INTEGER NOT NULL, group_no INTEGER NOT NULL,"
+                      " role TEXT NOT NULL DEFAULT 'member', created_at TEXT NOT NULL)")
+            c.execute("INSERT INTO users_new(id,name,email,pass_hash,salt,grad_year,group_no,role,created_at)"
+                      " SELECT id,name,email,pass_hash,salt,grad_year,group_no,role,created_at FROM users")
+            c.execute("DROP TABLE users")
+            c.execute("ALTER TABLE users_new RENAME TO users")
+            c.execute("PRAGMA foreign_keys=ON")
         if c.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0:
             c.executemany("INSERT INTO tasks(event,title,due,assignee) VALUES (?,?,?,?)", SEED_TASKS)
         if c.execute("SELECT COUNT(*) FROM notes").fetchone()[0] == 0:
@@ -128,8 +139,7 @@ def hash_password(password: str, salt_hex: str) -> str:
 
 
 def public_user(row):
-    return {"id": row["id"], "name": row["name"], "enrollYear": row["enroll_year"],
-            "duration": row["duration"], "gradYear": row["grad_year"],
+    return {"id": row["id"], "name": row["name"], "gradYear": row["grad_year"],
             "group": row["group_no"], "role": row["role"]}
 
 
@@ -249,25 +259,24 @@ class Handler(BaseHTTPRequestHandler):
         email = str(data.get("email", "")).strip().lower()
         password = str(data.get("password", ""))
         try:
-            enroll = int(data.get("enrollYear")); duration = int(data.get("duration"))
+            grad_year = int(data.get("gradYear"))
         except (TypeError, ValueError):
-            return self.send_json({"error": "入学年と修業年数を入力してください"}, 400)
+            return self.send_json({"error": "卒業年を入力してください"}, 400)
         if not name or not email or len(password) < 6:
             return self.send_json({"error": "名前・メール・6文字以上のパスワードが必要です"}, 400)
-        grad_year = enroll + duration            # 卒業年 = 入学年 + 修業年数
         group_no = ((grad_year % 5) + 5) % 5     # グループ = 卒業年を5で割った余り
         salt = secrets.token_hex(16)
         with db() as c:
             if c.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
                 return self.send_json({"error": "そのメールアドレスは登録済みです"}, 409)
             cur = c.execute(
-                "INSERT INTO users(name,email,pass_hash,salt,enroll_year,duration,grad_year,group_no,created_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?)",
-                (name, email, hash_password(password, salt), salt, enroll, duration,
+                "INSERT INTO users(name,email,pass_hash,salt,grad_year,group_no,created_at)"
+                " VALUES (?,?,?,?,?,?,?)",
+                (name, email, hash_password(password, salt), salt,
                  grad_year, group_no, datetime.now(timezone.utc).isoformat()))
             user_id = cur.lastrowid
         cookie = self.make_session(user_id)
-        self.send_json({"user": {"id": user_id, "name": name, "enrollYear": enroll, "duration": duration,
+        self.send_json({"user": {"id": user_id, "name": name,
                                  "gradYear": grad_year, "group": group_no, "role": "member"}}, 201, cookie)
 
     def api_login(self, data):
